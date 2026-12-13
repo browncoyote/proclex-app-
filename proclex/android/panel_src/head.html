@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Proclex Panel</title>
+<style>
+:root{color-scheme:dark;--bg:#1a1b26;--deep:#16161e;--card:#24283b;--bd:#3b4261;--fg:#c0caf5;--mut:#8089b3;--ac:#7aa2f7;--ok:#9ece6a;--bad:#f7768e;--warn:#e0af68;--cy:#7dcfff;--pu:#bb9af7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--deep);border-bottom:1px solid var(--bd);padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+h1{font-size:16px;margin:0;color:var(--ac)}main{padding:12px;max-width:760px;margin:0 auto}.tab{display:none}.tab.on{display:block}
+button,input,select{font:inherit;color:var(--fg);background:var(--deep);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;min-height:44px}button:active{border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.chips,.tiles,.keys{display:flex;flex-wrap:wrap;gap:7px}.chips button.on{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:700}
+.tiles button{flex:1 1 30%;min-width:90px;min-height:58px;font-weight:600}.tiles .danger{border-color:var(--bad);color:var(--bad)}.tiles .armed{background:var(--bad);color:var(--bg)}
+.keys button{min-height:40px;padding:4px 10px;flex:0 0 auto;font-family:ui-monospace,monospace;font-size:14px}.go{background:var(--ac)!important;color:var(--bg)!important;font-weight:700;border-color:var(--ac)!important}
+#dir{width:100%;margin:8px 0}#msg{min-height:22px;margin:6px 0}.ok{color:var(--ok)}.bad{color:var(--bad)}.cy{color:var(--cy);word-break:break-all}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}.tag{font-size:11px;padding:1px 8px;border-radius:9px;border:1px solid var(--ok);color:var(--ok)}.tag.h{border-color:var(--bad);color:var(--bad)}
+.m{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;margin:6px 0}.m b{display:block;color:var(--cy)}.m span{font-size:11px;color:var(--mut)}
+label{display:block;margin:8px 0 3px;color:var(--mut);font-size:13px}.row2{display:flex;gap:8px}.row2>*{flex:1;min-width:0}input{width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--deep);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}nav button{flex:1;border:0;border-radius:0;min-height:58px;background:none;color:var(--mut)}nav button.on{color:var(--ac);font-weight:700}
+</style></head><body>
+<header><h1>Proclex Panel</h1><span class="mono mut" id="hdr"></span></header>
+<main>
+<section class="tab on" id="t0"><div class="card"><div class="mut">Target</div><div class="chips" id="chips"></div></div>
+<div class="card"><div class="mut" style="margin-bottom:8px">Quick actions <span class="mono">(red = tap twice)</span></div><div class="tiles" id="tiles"></div></div>
+<div class="card"><div class="mut">Compose</div><input id="dir" class="mono" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="f green mora D2 l kish"><div class="keys" id="keys"></div><div id="cm" class="mono mut" style="margin-top:8px"></div><div class="row2" style="margin-top:8px"><button id="send" class="go">Send to radio</button></div></div>
+<div id="msg"></div><pre id="res" class="mono cy" style="white-space:pre-wrap;word-break:break-all;margin:0"></pre></section>
+<section class="tab" id="t1"><p class="mut">Assumed state: what each node's flags should be if every write arrived. Nothing reads pins back yet, so this is a model, not telemetry.</p><div class="nodes" id="nodes"></div></section>
+<section class="tab" id="t2"><div class="card"><label>Radio (pair it in Android Bluetooth settings first; disconnect the Meshtastic app, a radio talks to one app at a time)</label><div class="row2"><select id="rad"></select><button id="rcon" style="flex:0 0 110px">Connect</button></div><div id="rst" class="mono mut" style="margin-top:6px">not connected</div>
+<label>Index of the "gpio" channel on your radio (0-7)</label><input id="chan" type="number" min="0" max="7">
+<label>GPIO pin for each flag (blank = not wired)</label><div class="mut" style="font-size:13px;margin-bottom:6px">Atlavox M1 / Beacon (RAK4631): IO4 = pin 4 is free. Never pin 34 (sensor power). Pin 17 is the GPS pulse input if a GPS is fitted; 35 and 36 are LEDs the firmware drives.</div><div id="pins"></div>
+<label>Nodes: name and Meshtastic node number (hex, as in !28979058)</label><div id="nl"></div><button id="saveb" class="go" style="width:100%;margin-top:12px">Save</button>
+<p class="mut">Commands are written to each node's GPIO pins by the firmware's Remote Hardware module. That module is protected only by the "gpio" channel key: keep that channel private. Proclex signatures are not used on this path.</p></div></section>
+</main>
+<nav><button class="on" data-t="0">Panel</button><button data-t="1">Nodes</button><button data-t="2">Setup</button></nav>
+<script>

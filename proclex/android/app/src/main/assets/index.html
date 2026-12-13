@@ -1,0 +1,468 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Proclex Panel</title>
+<style>
+:root{color-scheme:dark;--bg:#1a1b26;--deep:#16161e;--card:#24283b;--bd:#3b4261;--fg:#c0caf5;--mut:#8089b3;--ac:#7aa2f7;--ok:#9ece6a;--bad:#f7768e;--warn:#e0af68;--cy:#7dcfff;--pu:#bb9af7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--deep);border-bottom:1px solid var(--bd);padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+h1{font-size:16px;margin:0;color:var(--ac)}main{padding:12px;max-width:760px;margin:0 auto}.tab{display:none}.tab.on{display:block}
+button,input,select{font:inherit;color:var(--fg);background:var(--deep);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;min-height:44px}button:active{border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.chips,.tiles,.keys{display:flex;flex-wrap:wrap;gap:7px}.chips button.on{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:700}
+.tiles button{flex:1 1 30%;min-width:90px;min-height:58px;font-weight:600}.tiles .danger{border-color:var(--bad);color:var(--bad)}.tiles .armed{background:var(--bad);color:var(--bg)}
+.keys button{min-height:40px;padding:4px 10px;flex:0 0 auto;font-family:ui-monospace,monospace;font-size:14px}.go{background:var(--ac)!important;color:var(--bg)!important;font-weight:700;border-color:var(--ac)!important}
+#dir{width:100%;margin:8px 0}#msg{min-height:22px;margin:6px 0}.ok{color:var(--ok)}.bad{color:var(--bad)}.cy{color:var(--cy);word-break:break-all}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}.tag{font-size:11px;padding:1px 8px;border-radius:9px;border:1px solid var(--ok);color:var(--ok)}.tag.h{border-color:var(--bad);color:var(--bad)}
+.m{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;margin:6px 0}.m b{display:block;color:var(--cy)}.m span{font-size:11px;color:var(--mut)}
+label{display:block;margin:8px 0 3px;color:var(--mut);font-size:13px}.row2{display:flex;gap:8px}.row2>*{flex:1;min-width:0}input{width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--deep);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}nav button{flex:1;border:0;border-radius:0;min-height:58px;background:none;color:var(--mut)}nav button.on{color:var(--ac);font-weight:700}
+</style></head><body>
+<header><h1>Proclex Panel</h1><span class="mono mut" id="hdr"></span></header>
+<main>
+<section class="tab on" id="t0"><div class="card"><div class="mut">Target</div><div class="chips" id="chips"></div></div>
+<div class="card"><div class="mut" style="margin-bottom:8px">Quick actions <span class="mono">(red = tap twice)</span></div><div class="tiles" id="tiles"></div></div>
+<div class="card"><div class="mut">Compose</div><input id="dir" class="mono" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="f green mora D2 l kish"><div class="keys" id="keys"></div><div id="cm" class="mono mut" style="margin-top:8px"></div><div class="row2" style="margin-top:8px"><button id="send" class="go">Send to radio</button></div></div>
+<div id="msg"></div><pre id="res" class="mono cy" style="white-space:pre-wrap;word-break:break-all;margin:0"></pre></section>
+<section class="tab" id="t1"><p class="mut">Assumed state: what each node's flags should be if every write arrived. Nothing reads pins back yet, so this is a model, not telemetry.</p><div class="nodes" id="nodes"></div></section>
+<section class="tab" id="t2"><div class="card"><label>Radio (pair it in Android Bluetooth settings first; disconnect the Meshtastic app, a radio talks to one app at a time)</label><div class="row2"><select id="rad"></select><button id="rcon" style="flex:0 0 110px">Connect</button></div><div id="rst" class="mono mut" style="margin-top:6px">not connected</div>
+<label>Index of the "gpio" channel on your radio (0-7)</label><input id="chan" type="number" min="0" max="7">
+<label>GPIO pin for each flag (blank = not wired)</label><div class="mut" style="font-size:13px;margin-bottom:6px">Atlavox M1 / Beacon (RAK4631): IO4 = pin 4 is free. Never pin 34 (sensor power). Pin 17 is the GPS pulse input if a GPS is fitted; 35 and 36 are LEDs the firmware drives.</div><div id="pins"></div>
+<label>Nodes: name and Meshtastic node number (hex, as in !28979058)</label><div id="nl"></div><button id="saveb" class="go" style="width:100%;margin-top:12px">Save</button>
+<p class="mut">Commands are written to each node's GPIO pins by the firmware's Remote Hardware module. That module is protected only by the "gpio" channel key: keep that channel private. Proclex signatures are not used on this path.</p></div></section>
+</main>
+<nav><button class="on" data-t="0">Panel</button><button data-t="1">Nodes</button><button data-t="2">Setup</button></nav>
+<script>
+const LEXICON = [
+  "res0","f","l","&","-neg","rpt",
+  "D0","D1","D2","D3","D4",
+  "<",">","self","all","tx",
+  "rx","sig","vec","mora","kish",
+  "rst","clr","kael","wait","cyk",
+  "green","red","res28","res29","res30","res31"
+];
+const TOKEN_TO_CODE = Object.fromEntries(LEXICON.map((t, i) => [t, i]));
+const DATA_SLOTS = { D0: 0, D1: 1, D2: 2, D3: 3, D4: 4 };
+const SCOPE_TOKENS = new Set(["self", "all"]);
+const PURE_ACTION_VERBS = new Set(["mora", "kish", "clr", "kael", "wait", "cyk", "vec", "rpt", "rst"]);
+const DUAL_ROLE_TOKENS = new Set(["rx", "tx", "sig"]);
+const CONDITION_ONLY_TOKENS = new Set(["green", "red"]);
+const COMPARISON_TOKENS = new Set(["<", ">"]);
+const KNOWN_TRUE_CONDITIONS = new Set([...CONDITION_ONLY_TOKENS, ...DUAL_ROLE_TOKENS, ...SCOPE_TOKENS]);
+const RESERVED_TOKENS = new Set(["res0", "res28", "res29", "res30", "res31"]);
+const NUMERIC_CAPABLE_TOKENS = new Set(["wait", "cyk", "vec"]);
+const METRIC_CONDITION_TOKENS = new Set(["wait", "cyk"]);
+
+const TOKEN_RULES = {
+  self:  { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  all:   { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  tx:    { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  rx:    { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  sig:   { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  green: { cond: true,  act: false, neg: true, data: false, numReq: false, cmp: false },
+  red:   { cond: true,  act: false, neg: true, data: false, numReq: false, cmp: false },
+  mora:  { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  kish:  { cond: false, act: true,  neg: true, data: false, numReq: false, cmp: false },
+  clr:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  kael:  { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  vec:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  wait:  { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  cyk:   { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  rpt:   { cond: false, act: true,  neg: true, data: true,  numReq: true,  cmp: false },
+  rst:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  "<":   { cond: true,  act: true,  neg: true, data: true,  numReq: true,  cmp: true  },
+  ">":   { cond: true,  act: true,  neg: true, data: true,  numReq: true,  cmp: true  },
+};
+
+function fail(msg) { throw new Error(msg); }
+
+function validateTokens(tokens) {
+  if (!tokens.length) fail("malform: empty directive");
+  if (tokens.length > 255) fail("malform: directive exceeds 255 tokens");
+  for (const tok of tokens) {
+    if (!(tok in TOKEN_TO_CODE)) fail(`malform: unknown token '${tok}'`);
+    if (RESERVED_TOKENS.has(tok)) fail(`malform: '${tok}' is reserved`);
+  }
+  if (tokens[0] === "-neg") fail("malform: leading -neg has no preceding token");
+  if (tokens[0] in DATA_SLOTS) fail(`malform: leading data slot ${tokens[0]} has no preceding token`);
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i] === "-neg" && tokens[i + 1] === "-neg") fail("malform: double negation (-neg -neg)");
+    if (COMPARISON_TOKENS.has(tokens[i]) && COMPARISON_TOKENS.has(tokens[i + 1])) {
+      fail(`malform: consecutive comparison operators '${tokens[i]}' '${tokens[i + 1]}'`);
+    }
+  }
+  const blocked = new Set(["f", "l", "&", ...Object.keys(DATA_SLOTS)]);
+  for (let i = 1; i < tokens.length; i++) {
+    if (tokens[i] in DATA_SLOTS && blocked.has(tokens[i - 1])) {
+      fail(`malform: data slot ${tokens[i]} cannot follow '${tokens[i - 1]}'`);
+    }
+  }
+}
+
+function validateConditionTokens(cond, label) {
+  if (!cond.length) fail(`malform: empty ${label}`);
+  if (cond.some(t => t === "&" || t === "l" || t === "f")) {
+    fail(`malform: branching/parallel operator not allowed inside ${label}`);
+  }
+  for (const tok of cond) {
+    if (tok in DATA_SLOTS || tok === "-neg" || COMPARISON_TOKENS.has(tok)) continue;
+    if (!KNOWN_TRUE_CONDITIONS.has(tok) && !METRIC_CONDITION_TOKENS.has(tok)) {
+      fail(`malform: token '${tok}' is not valid in ${label}`);
+    }
+  }
+}
+
+function shouldStartBody(tok, currentCond, remaining) {
+  if (METRIC_CONDITION_TOKENS.has(tok)) {
+    return !(remaining.length > 1 && COMPARISON_TOKENS.has(remaining[1]));
+  }
+  if (PURE_ACTION_VERBS.has(tok)) return true;
+  if (DUAL_ROLE_TOKENS.has(tok) || SCOPE_TOKENS.has(tok)) {
+    if (!currentCond.length) return false;
+    for (let j = 1; j < remaining.length; j++) {
+      const nxt = remaining[j];
+      if (nxt === "l") break;
+      if (nxt === "&") return true;
+      if (PURE_ACTION_VERBS.has(nxt) || DUAL_ROLE_TOKENS.has(nxt) || SCOPE_TOKENS.has(nxt)) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function splitBranches(tokens) {
+  if (tokens[0] !== "f") {
+    if (tokens.includes("l")) fail("malform: 'l' without leading 'f'");
+    return [[null, [...tokens]]];
+  }
+  const branches = [];
+  let i = 1, cond = [], body = [], inCond = true, seenElse = false;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok === "l") {
+      if (seenElse) fail("malform: duplicate 'l' else branch");
+      if (inCond) validateConditionTokens(cond, "condition before 'l'");
+      else if (!body.length) fail("malform: empty body before 'l'");
+      branches.push([cond, body]);
+      body = [];
+      if (i + 1 < tokens.length && tokens[i + 1] === "f") {
+        cond = []; inCond = true; i += 2; continue;
+      }
+      seenElse = true; cond = null; inCond = false; i += 1; continue;
+    }
+    if (inCond && shouldStartBody(tok, cond, tokens.slice(i))) {
+      if (!cond.length) fail(`malform: missing condition before '${tok}'`);
+      validateConditionTokens(cond, "branch condition");
+      inCond = false;
+    }
+    if (inCond) cond.push(tok); else body.push(tok);
+    i += 1;
+  }
+  if (inCond) fail(`malform: conditional branch missing action body after [${cond.join(" ")}]`);
+  if (!body.length) fail("malform: empty action body in conditional branch");
+  branches.push([cond, body]);
+  return branches;
+}
+
+function extractTrailingGuard(body) {
+  const fPos = [];
+  body.forEach((t, idx) => { if (t === "f") fPos.push(idx); });
+  if (!fPos.length) return [body, null];
+  if (fPos.length > 1) fail("malform: multiple trailing guard 'f' tokens in single branch body");
+  const idx = fPos[0];
+  if (idx === 0) fail("malform: trailing 'f' has no preceding action");
+  const act = body.slice(0, idx);
+  const g = body.slice(idx + 1);
+  validateConditionTokens(g, "trailing guard condition");
+  return [act, g];
+}
+
+function splitParallel(actionBody) {
+  const clauses = [[]];
+  for (const tok of actionBody) {
+    if (tok === "&") {
+      if (!clauses[clauses.length - 1].length) fail("malform: empty clause before '&'");
+      clauses.push([]);
+    } else {
+      clauses[clauses.length - 1].push(tok);
+    }
+  }
+  if (!clauses[clauses.length - 1].length) fail("malform: trailing '&' with empty clause");
+  return clauses;
+}
+
+function parseClauseItems(clause) {
+  const items = [];
+  for (const tok of clause) {
+    if (tok === "-neg") {
+      if (!items.length) fail("malform: leading -neg has no preceding token");
+      if (items[items.length - 1].neg) fail(`malform: duplicate -neg on '${items[items.length - 1].token}'`);
+      items[items.length - 1].neg = true;
+    } else if (tok in DATA_SLOTS) {
+      if (!items.length) fail(`malform: data slot ${tok} has no preceding token`);
+      if (items[items.length - 1].data !== null) fail(`malform: duplicate data slot on '${items[items.length - 1].token}'`);
+      items[items.length - 1].data = DATA_SLOTS[tok];
+    } else {
+      items.push({ token: tok, neg: false, data: null });
+    }
+  }
+  return items;
+}
+
+function validateCompiledClauses(branches) {
+  for (const b of branches) {
+    for (const [label, items] of [["branch condition", b.cond], ["trailing guard", b.guard]]) {
+      if (!items) continue;
+      let i = 0;
+      while (i < items.length) {
+        const item = items[i];
+        const rule = TOKEN_RULES[item.token];
+        if (!rule || !rule.cond) fail(`malform: token '${item.token}' is not allowed in ${label}`);
+        if (item.neg && !rule.neg) fail(`malform: -neg not allowed on '${item.token}'`);
+        if (item.data !== null && !rule.data) fail(`malform: data slot not allowed on '${item.token}' in ${label}`);
+        if (rule.numReq) fail(`malform: '${item.token}' requires a preceding metric token in ${label}`);
+        if (METRIC_CONDITION_TOKENS.has(item.token)) {
+          if (i + 1 >= items.length || !COMPARISON_TOKENS.has(items[i + 1].token)) {
+            fail(`malform: metric '${item.token}' in ${label} requires '<' or '>'`);
+          }
+          if (items[i + 1].data === null) {
+            fail(`malform: comparison '${items[i + 1].token}' in ${label} requires a data slot`);
+          }
+          i += 2; continue;
+        }
+        i += 1;
+      }
+    }
+    for (const clause of b.clauses) {
+      let lastNum = null;
+      for (const item of clause) {
+        const rule = TOKEN_RULES[item.token];
+        if (!rule || !rule.act) fail(`malform: token '${item.token}' is not allowed in action clause`);
+        if (item.neg && !rule.neg) fail(`malform: -neg not allowed on '${item.token}'`);
+        if (item.data !== null && !rule.data) fail(`malform: data slot not allowed on '${item.token}'`);
+        if (rule.numReq && !lastNum) fail(`malform: '${item.token}' requires a preceding numeric target (wait, cyk, or vec)`);
+        if (rule.cmp && item.data === null) fail(`malform: comparison '${item.token}' in action clause requires a data slot`);
+        if (NUMERIC_CAPABLE_TOKENS.has(item.token)) lastNum = item.token;
+        else if (!rule.cmp) lastNum = null;
+      }
+    }
+  }
+}
+
+function compileDirective(tokens) {
+  validateTokens(tokens);
+  const compiled = splitBranches(tokens).map(([cond, body], idx) => {
+    const [actBody, guardToks] = extractTrailingGuard(body);
+    return {
+      kind: cond !== null ? (idx === 0 ? "IF" : "ELIF") : "ELSE",
+      cond: cond ? parseClauseItems(cond) : null,
+      guard: guardToks ? parseClauseItems(guardToks) : null,
+      clauses: splitParallel(actBody).map(parseClauseItems),
+    };
+  });
+  validateCompiledClauses(compiled);
+  return compiled;
+}
+
+function fmtItem(item) {
+  const mods = [];
+  if (item.neg) mods.push("NOT");
+  if (item.data !== null) mods.push(`=${item.data}`);
+  return mods.length ? `${item.token}(${mods.join(" ")})` : item.token;
+}
+
+function formatBranches(branches) {
+  return branches.map(b => {
+    const c = b.cond ? b.cond.map(fmtItem).join(" AND ") : "";
+    const a = b.clauses.map(cl => cl.map(fmtItem).join(" ")).join(" & ");
+    const g = b.guard ? ` GUARD(${b.guard.map(fmtItem).join(" AND ")})` : "";
+    if (b.kind === "IF") return `IF (${c}) -> [${a}]${g}`;
+    if (b.kind === "ELIF") return `ELIF (${c}) -> [${a}]${g}`;
+    return `ELSE -> [${a}]${g}`;
+  }).join(" ; ");
+}
+
+function packFrame(tokens) {
+  let acc = 0, bits = 0;
+  const out = [tokens.length];
+  for (const tok of tokens) {
+    acc = (acc << 5) | (TOKEN_TO_CODE[tok] & 0x1f);
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+      acc &= bits ? ((1 << bits) - 1) : 0;
+    }
+  }
+  if (bits > 0) out.push((acc << (8 - bits)) & 0xff);
+  return new Uint8Array(out);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join(" ");
+}
+
+async function computeMac(secretStr, unsignedBytes) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw", enc.encode(secretStr), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const prefix = enc.encode("proclex-env-v1:cmd:");
+  const msg = new Uint8Array(prefix.length + unsignedBytes.length);
+  msg.set(prefix, 0);
+  msg.set(unsignedBytes, prefix.length);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  return sig.slice(0, 8);
+}
+
+
+
+//#ENGINE
+const B = b => (b ? "True" : "False");
+const CMAX = 65535, sat = v => Math.max(0, Math.min(CMAX, v));
+const MET = { wait: "wait_val", cyk: "cyk_val", vec: "vec_val" };
+const BF = ["health","rx_active","tx_active","sig_active","scope_all","scope_self","wait_val","cyk_val","vec_val","mora_count","kael_count","last_action","halted"];
+const DEF = { health:"green", rx_active:false, tx_active:false, sig_active:false, scope_all:false, scope_self:true, wait_val:0, cyk_val:0, vec_val:0, mora_count:0, kael_count:0, last_action:null, halted:false };
+const mkState = (extra = {}) => Object.assign({}, DEF, { last_gated: false, _base: null }, extra);
+function evalPred(s, it) {
+  const t = it.token; let v;
+  if (t === "green") v = s.health === "green"; else if (t === "red") v = s.health === "red";
+  else if (t === "rx") v = s.rx_active; else if (t === "tx") v = s.tx_active; else if (t === "sig") v = s.sig_active;
+  else if (t === "all") v = s.scope_all; else if (t === "self") v = s.scope_self; else fail("exec: unsupported predicate " + t);
+  return it.neg ? !v : v;
+}
+function evalCond(s, items) {
+  if (!items || !items.length) return true;
+  for (let i = 0; i < items.length;) {
+    const it = items[i];
+    if (it.token === "wait" || it.token === "cyk") {
+      const c = items[i + 1]; if (!c || c.data === null) fail("exec: bad metric condition");
+      const l = s[MET[it.token]]; let m = c.token === "<" ? l < c.data : l > c.data;
+      if (it.neg || c.neg) m = !m; if (!m) return false; i += 2; continue;
+    }
+    if (!evalPred(s, it)) return false; i++;
+  }
+  return true;
+}
+function step(s, it, cx) {
+  const t = it.token, d = it.data !== null ? it.data : 1, set = a => { s.last_action = a; };
+  if (MET[t]) { const dl = it.neg ? -d : d; s[MET[t]] = sat(s[MET[t]] + dl); cx.m = t; cx.dl = dl; return set(`${t}(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "rpt") { if (!cx.m) fail("exec: rpt without target"); const dl = it.neg ? -cx.dl : cx.dl; s[MET[cx.m]] = sat(s[MET[cx.m]] + dl * d); return set(`rpt(${cx.m}, n=${d}, neg=${B(it.neg)})`); }
+  if (t === "<" || t === ">") { if (!cx.m || it.data === null) fail("exec: bound without target"); const k = MET[cx.m];
+    if (t === "<" && s[k] > it.data) s[k] = sat(it.data); else if (t === ">" && s[k] < it.data) s[k] = sat(it.data); return set(`${t}(=${it.data})`); }
+  if (t === "rst") { if (it.neg) { s._base = Object.fromEntries(BF.map(k => [k, s[k]])); return set("rst(-neg)"); } Object.assign(s, DEF); return set("rst"); }
+  if (t === "clr") { if (it.neg) { if (s._base) Object.assign(s, s._base); return set("clr(-neg)"); }
+    if (it.data === null) { Object.assign(s, DEF); return set("clr"); }
+    s[["wait_val","cyk_val","vec_val","mora_count","kael_count"][it.data]] = 0; return set(`clr(=${it.data})`); }
+  if (t === "mora") { s.mora_count = sat(s.mora_count + (it.neg ? -d : d)); return set(`mora(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "kael") { s.kael_count = sat(s.kael_count + (it.neg ? -d : d)); return set(`kael(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "kish") { s.halted = !it.neg; (s._t = s._t || []).push("kish"); return set(`kish(neg=${B(it.neg)})`); }
+  const flag = { rx: "rx_active", tx: "tx_active", sig: "sig_active", all: "scope_all", self: "scope_self" }[t];
+  if (flag) { s[flag] = !it.neg; (s._t = s._t || []).push(t); return set(`${t}(neg=${B(it.neg)})`); }
+  fail("exec: unhandled action token " + t);
+}
+const unhalts = b => b.clauses.some(c => c.some(i => i.token === "kish" && i.neg));
+function execBranch(s, b) {
+  if (!evalCond(s, b.cond)) return [false, false];
+  if (!evalCond(s, b.guard)) return [false, true];
+  if (s.halted && unhalts(b)) { s.halted = false; s.last_action = "kish(neg=True)"; }
+  for (const cl of b.clauses) { const cx = { m: null, dl: 0 };
+    for (const it of cl) { if (s.halted && !(it.token === "kish" && it.neg)) { s.last_gated = true; continue; } step(s, it, cx); } }
+  return [true, false];
+}
+function execDirective(s, tokens) {
+  const bs = compileDirective(tokens); s.last_gated = false; const ran = []; let blocked = false;
+  for (const b of bs) {
+    if (b.kind !== "ELSE") { const [sel, gf] = execBranch(s, b); if (gf) { blocked = true; break; } if (sel) { ran.push(b.kind); break; } }
+    else if (!ran.length && !blocked) { const [sel] = execBranch(s, b); if (sel) ran.push("ELSE"); }
+  }
+  return ran;
+}
+
+//#MESHTASTIC
+const pbVar = n => { n = BigInt(n); const o = []; do { let b = Number(n & 0x7Fn); n >>= 7n; if (n) b |= 0x80; o.push(b); } while (n); return o; };
+const pbV = (f, v) => (v ? [...pbVar(f << 3), ...pbVar(v)] : []);
+const pbF32 = (f, v) => [...pbVar((f << 3) | 5), v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+const pbB = (f, b) => [...pbVar((f << 3) | 2), ...pbVar(b.length), ...b];
+function toRadioWrite({ to, channel, mask, value, id }) {
+  const hw = [...pbV(1, 1), ...pbV(2, mask), ...pbV(3, value)];
+  const data = [...pbV(1, 2), ...pbB(2, hw)];
+  return Uint8Array.from(pbB(1, [...pbF32(2, to), ...pbV(3, channel), ...pbB(4, data), ...pbF32(6, id), ...pbV(9, 3), ...pbV(10, 1)]));
+}
+const toHexStr = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
+//#ENDMESHTASTIC
+
+//#PANEL
+const $ = id => document.getElementById(id), LS = localStorage;
+const FLAGKEY = { sig: "sig_active", rx: "rx_active", tx: "tx_active", all: "scope_all", self: "scope_self", kish: "halted" };
+const nodeHex = n => (n ? n.toString(16) : "");
+let cfg = JSON.parse(LS.getItem("pl.cfg2") || "null") || { radio: "", chan: 1, pins: {}, nodes: [["Node A", 0], ["Node B", 0], ["Node C", 0], ["Node D", 0]] };
+let st = JSON.parse(LS.getItem("pl.st2") || "{}"), tgt = "*", armed = null, radioState = "not connected";
+const save = () => { LS.setItem("pl.cfg2", JSON.stringify(cfg)); LS.setItem("pl.st2", JSON.stringify(st)); };
+const stOf = n => st[n[0]] || (st[n[0]] = mkState());
+const TILES = [["Halt", "kish", 1], ["Resume", "kish -neg"], ["Sig on", "sig"], ["Sig off", "sig -neg"], ["Rx on", "rx"], ["Rx off", "rx -neg"], ["Tx on", "tx"], ["Tx off", "tx -neg"], ["Scope all", "all"], ["Scope self", "self"]];
+const msg = (t, bad) => { $("msg").textContent = t; $("msg").className = bad ? "bad" : "ok"; };
+const rnd32 = () => 1 + Math.floor(Math.random() * 0xFFFFFFFE);
+const toks = () => $("dir").value.trim().split(/\s+/).filter(Boolean);
+function check() { try { $("cm").textContent = formatBranches(compileDirective(toks())); $("cm").className = "mono mut"; return true; } catch (e) { $("cm").textContent = $("dir").value.trim() ? e.message : ""; $("cm").className = "mono bad"; return false; } }
+function gpioFor(s) {
+  let m = 0n, v = 0n; const un = [];
+  for (const t of new Set(s._t || [])) {
+    const pin = cfg.pins[t]; if (pin === undefined || pin === null) { un.push(t); continue; }
+    const b = 1n << BigInt(pin); m |= b; if (s[FLAGKEY[t]]) v |= b;
+  }
+  return { m, v, un };
+}
+async function fire(d) {
+  const t = d.trim().split(/\s+/).filter(Boolean);
+  try { compileDirective(t); } catch (e) { return msg(e.message, 1); }
+  const list = tgt === "*" ? cfg.nodes : [cfg.nodes[+tgt]], lines = [], live = !!(window.Android && Android.bleSend);
+  for (const n of list) {
+    if (!n[1]) { lines.push(`${n[0]}: no node number set (Setup)`); continue; }
+    const s = stOf(n), before = JSON.stringify(s); s._t = [];
+    try { execDirective(s, t); } catch (e) { return msg(e.message, 1); }
+    const g = gpioFor(s), un = g.un.length ? ` · no pin set for ${g.un.join(", ")}` : "";
+    if (g.m === 0n) { lines.push(`${n[0]}: nothing to write${un || " (no hardware flag changed)"}`); continue; }
+    const hex = toHexStr(toRadioWrite({ to: n[1], channel: cfg.chan, mask: g.m, value: g.v, id: rnd32() }));
+    const r = live ? Android.bleSend(hex) : "ok";
+    if (r !== "ok") { st[n[0]] = JSON.parse(before); lines.push(`${n[0]}: NOT sent: ${r}`); continue; }
+    lines.push(`${n[0]}: GPIO mask 0x${g.m.toString(16)} value 0x${g.v.toString(16)} ${live ? "sent" : "(preview: no radio bridge)"}${un}\n    ${hex}`);
+  }
+  save(); render(); $("res").textContent = lines.join("\n"); msg(live ? "Done." : "Preview only: open the app on a phone to reach a radio.");
+}
+function render() {
+  $("hdr").textContent = radioState;
+  $("chips").innerHTML = [["All nodes", "*"]].concat(cfg.nodes.map((n, i) => [n[0], "" + i])).map(([l, v]) => `<button data-v="${v}" class="${v === tgt ? "on" : ""}">${l}</button>`).join("");
+  $("nodes").innerHTML = cfg.nodes.map((n, i) => { const s = stOf(n); return `<div class="card"><div style="display:flex;justify-content:space-between"><b>${n[0]} <span class="mono mut">${n[1] ? "!" + nodeHex(n[1]) : "no number"}</span></b><span class="tag ${s.halted ? "h" : ""}">${s.halted ? "HALTED" : "running"}</span></div>
+  <div class="mono mut">sig ${+s.sig_active} · rx ${+s.rx_active} · tx ${+s.tx_active} · ${s.scope_all ? "all" : "self"}</div><button data-f="${i}" style="width:100%;margin-top:8px">Forget assumed state</button></div>`; }).join("");
+}
+function renderSetup() {
+  $("chan").value = cfg.chan;
+  $("pins").innerHTML = Object.keys(FLAGKEY).map(t => `<div class="row2" style="margin-bottom:6px"><span style="flex:0 0 60px;padding-top:10px" class="mono">${t}</span><input data-p="${t}" inputmode="numeric" placeholder="GPIO pin" value="${cfg.pins[t] ?? ""}"></div>`).join("");
+  $("nl").innerHTML = cfg.nodes.map((n, i) => `<div class="row2" style="margin-bottom:6px"><input data-n="${i}" value="${n[0]}"><input data-i="${i}" class="mono" placeholder="node number (hex)" value="${nodeHex(n[1])}"></div>`).join("");
+  let devs = []; try { devs = JSON.parse((window.Android && Android.bleDevices && Android.bleDevices()) || "[]"); } catch (e) {}
+  $("rad").innerHTML = devs.length ? devs.map(d => `<option value="${d.addr}" ${d.addr === cfg.radio ? "selected" : ""}>${d.name} (${d.addr})</option>`).join("") : "<option value=''>no paired devices</option>";
+  $("rst").textContent = radioState;
+}
+window.onBle = s => { radioState = s === "ready" ? "radio ready" : "radio: " + s; $("hdr").textContent = radioState; $("rst").textContent = radioState; $("rcon").textContent = s === "ready" || s === "connecting" ? "Disconnect" : "Connect"; };
+$("tiles").innerHTML = TILES.map(([l, d, x], i) => `<button data-t="${i}" class="${x ? "danger" : ""}">${l}</button>`).join("");
+$("keys").innerHTML = LEXICON.filter(t => !RESERVED_TOKENS.has(t)).map(t => `<button data-k="${t}">${t}</button>`).join("") + `<button data-k="⌫">⌫</button><button data-k="✕">✕</button>`;
+document.body.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.v !== undefined) { tgt = d.v; render(); }
+  else if (d.t !== undefined && b.closest("nav") === null) { const [l, dir, x] = TILES[+d.t];
+    if (x && armed !== d.t) { armed = d.t; b.classList.add("armed"); b.textContent = "Tap again"; setTimeout(() => { armed = null; b.classList.remove("armed"); b.textContent = l; }, 3000); } else { armed = null; fire(dir); b.classList.remove("armed"); b.textContent = l; } }
+  else if (d.k) { const v = $("dir").value; $("dir").value = d.k === "✕" ? "" : d.k === "⌫" ? v.trim().split(/\s+/).slice(0, -1).join(" ") : (v.trim() + " " + d.k).trim(); check(); }
+  else if (b.id === "send") { if (check()) fire($("dir").value); else msg("Fix the directive first.", 1); }
+  else if (d.f !== undefined) { delete st[cfg.nodes[+d.f][0]]; save(); render(); }
+  else if (b.id === "rcon") { if (!(window.Android && Android.bleConnect)) return msg("No radio bridge here: install the app on a phone.", 1);
+    if (/ready|connecting/.test(radioState)) { Android.bleClose(); window.onBle("closed"); } else if ($("rad").value) { cfg.radio = $("rad").value; save(); Android.bleConnect(cfg.radio); } else msg("Pair your radio in Android Bluetooth settings first.", 1); }
+  else if (b.id === "saveb") { try {
+      const chan = parseInt($("chan").value, 10); if (!(chan >= 0 && chan <= 7)) throw new Error("Channel index must be 0 to 7.");
+      const pins = {}; document.querySelectorAll("[data-p]").forEach(i => { const v = i.value.trim(); if (v === "") return; const p = Number(v); if (!Number.isInteger(p) || p < 0 || p > 63) throw new Error(`Pin for ${i.dataset.p} must be a whole number 0 to 63.`); if (p === 34) throw new Error("Pin 34 is WisBlock IO2: it switches 3V3_S power to the sensor slots (GPS, sensors) on RAK4631 radios such as the Atlavox M1 and Beacon. Use IO4 (pin 4) instead."); pins[i.dataset.p] = p; });
+      const used = Object.values(pins); if (new Set(used).size !== used.length) throw new Error("Two flags share a pin.");
+      const nodes = cfg.nodes.map((n, i) => { const raw = document.querySelector(`[data-i="${i}"]`).value.trim().replace(/^!|^0x/i, ""); const id = raw === "" ? 0 : parseInt(raw, 16);
+        if (raw !== "" && !(/^[0-9a-f]{1,8}$/i.test(raw) && id > 0)) throw new Error(`${n[0]}: node number must be 1 to 8 hex digits.`); return [document.querySelector(`[data-n="${i}"]`).value || n[0], id]; });
+      cfg.chan = chan; cfg.pins = pins; cfg.nodes = nodes; save(); render(); msg("Saved."); } catch (er) { msg(er.message, 1); } }
+  if (b.closest("nav")) { document.querySelectorAll(".tab").forEach((s, i) => s.classList.toggle("on", "" + i === d.t)); document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b)); if (d.t === "2") renderSetup(); }
+});
+$("dir").oninput = check; render();
+//#ENDPANEL
+</script></body></html>

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>proclex v1.3.0 — 4-node lab &amp; field guide</title>
+<style>
+:root{color-scheme:dark;--bg:#1a1b26;--deep:#16161e;--card:#24283b;--bd:#3b4261;--fg:#c0caf5;--mut:#8089b3;--ac:#7aa2f7;--ok:#9ece6a;--bad:#f7768e;--warn:#e0af68;--cy:#7dcfff;--pu:#bb9af7}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:12px 16px;background:var(--deep);border-bottom:1px solid var(--bd);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0;color:var(--ac)}nav{display:flex;gap:6px}main{max-width:1100px;margin:0 auto;padding:14px}
+button,select,input{font:inherit;color:var(--fg);background:var(--deep);border:1px solid var(--bd);border-radius:7px;padding:6px 11px;min-height:36px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.on,button.go{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:600}
+input[type=range]{padding:0;min-height:0;accent-color:var(--ac);width:110px}
+code,pre,.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}code{color:var(--cy)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:10px}.top>*{min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 4px;font-size:15px;display:flex;justify-content:space-between;gap:6px;color:var(--pu)}
+.tag{font-size:11px;padding:1px 8px;border-radius:9px;border:1px solid var(--ok);color:var(--ok)}.tag.halt{border-color:var(--bad);color:var(--bad)}
+.m{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin:6px 0}.m b{display:block;font-size:16px;color:var(--cy)}.m span{font-size:11px;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}#dir{flex:1 1 220px;min-width:0}
+#pkt{overflow-x:auto;white-space:pre;margin:0;color:var(--cy)}
+#log{height:260px;overflow:auto;background:var(--deep);border:1px solid var(--bd);border-radius:8px;padding:8px;word-break:break-word}#log div{padding:2px 0;border-bottom:1px dotted var(--bd)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mut{color:var(--mut)}
+table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid var(--bd);padding:4px 8px;text-align:left;vertical-align:top}th{background:var(--deep);color:var(--ac)}
+.guide table{display:block;overflow-x:auto;max-width:100%}.guide code{word-break:break-word}
+.guide h2{margin-top:26px;border-bottom:1px solid var(--bd);padding-bottom:4px;color:var(--pu)}.guide pre{background:var(--deep);border:1px solid var(--bd);padding:8px;border-radius:6px;overflow-x:auto}
+.try{font-size:12px;padding:1px 9px;min-height:26px;margin-left:4px}.hide{display:none}
+#map{display:block;width:100%;height:auto;max-height:310px}#map .mesh{stroke:var(--bd);stroke-width:1.5}
+#map .pulse{stroke-width:3.5;opacity:0;transition:opacity .9s;stroke-linecap:round}#map .pulse.ok{stroke:var(--ok);opacity:1;transition:none}#map .pulse.bad{stroke:var(--bad);opacity:1;transition:none}#map .pulse.lost{stroke:var(--warn);stroke-dasharray:5 5;opacity:1;transition:none}
+#map .nd circle{fill:var(--deep);stroke:var(--ok);stroke-width:2.5}#map .nd.halt circle{stroke:var(--bad)}#map .nd.red .sub{fill:var(--bad)}
+#map text{fill:var(--fg);text-anchor:middle}#map .nm{font:700 15px system-ui}#map .sub{font:11px ui-monospace,monospace;fill:var(--mut)}#map .op rect{fill:var(--deep);stroke:var(--ac);stroke-width:1.5}#map .op.eve rect{stroke:var(--bad);stroke-dasharray:3 3}#map .op text{font:600 11px system-ui}
+@media(max-width:720px){main{padding:10px}.top{grid-template-columns:1fr}h1{font-size:16px}input,select,button{font-size:16px;min-height:42px}.try{font-size:13px;min-height:30px}input[type=range]{width:90px}#log{height:210px}.row label{display:flex;align-items:center;gap:6px}.row button{flex:1 1 auto}.m b{font-size:15px}}
+</style></head><body>
+<header><h1>proclex v1.3.0 <span class="mut">lab</span></h1><nav><button id="tLab" class="on">Lab</button><button id="tGuide">Field guide</button></nav></header>
+<main>
+<section id="lab">
+ <div class="top">
+ <div class="card"><svg id="map" viewBox="0 0 360 232" role="img" aria-label="Node map: two operators, an eavesdropper and four nodes"></svg><div class="mono mut" style="font-size:12px">ring: <span class="ok">running</span> / <span class="bad">halted</span> · lines: <span class="ok">accepted</span> <span class="bad">rejected</span> <span class="warn">lost</span></div></div>
+ <div class="card">
+  <div class="row"><b>Console</b>
+   <label>operator <select id="op"><option value="1">Alpha (key 1, full access)</option><option value="2">Bravo (key 2, no kish/rst/clr)</option></select></label>
+   <label>to <select id="tgt"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option><option value="*">broadcast</option></select></label></div>
+  <div class="row"><input id="dir" class="mono" value="f green mora D2 f red l kish" spellcheck="false"><button class="go" id="send">Send</button></div>
+  <div id="cm" class="mono mut"></div>
+  <div class="row"><label>loss <input type="range" id="loss" min="0" max="100" value="0"> <span id="lossv">0%</span></label>
+   <label>bit-flip <input type="range" id="flip" min="0" max="100" value="0"> <span id="flipv">0%</span></label></div>
+  <div class="row"><b>Eve</b><button id="eReplay">replay last packet</button><button id="eFlip">tamper 1 bit</button><button id="eImp">impersonate Alpha with Bravo's key</button><button id="eKey">unknown key</button><button id="reset" style="margin-left:auto">reset lab</button></div>
+ </div>
+ </div>
+ <div class="grid" id="nodes" style="margin-top:10px"></div>
+ <div class="row"><b>Packet</b></div><pre class="mono card" id="pkt">send something…</pre>
+ <div class="row"><b>Event log</b></div><div id="log" class="mono"></div>
+</section>
+<section id="guide" class="guide hide"></section>
+</main>
+<script>
+const LEXICON = [
+  "res0","f","l","&","-neg","rpt",
+  "D0","D1","D2","D3","D4",
+  "<",">","self","all","tx",
+  "rx","sig","vec","mora","kish",
+  "rst","clr","kael","wait","cyk",
+  "green","red","res28","res29","res30","res31"
+];
+const TOKEN_TO_CODE = Object.fromEntries(LEXICON.map((t, i) => [t, i]));
+const DATA_SLOTS = { D0: 0, D1: 1, D2: 2, D3: 3, D4: 4 };
+const SCOPE_TOKENS = new Set(["self", "all"]);
+const PURE_ACTION_VERBS = new Set(["mora", "kish", "clr", "kael", "wait", "cyk", "vec", "rpt", "rst"]);
+const DUAL_ROLE_TOKENS = new Set(["rx", "tx", "sig"]);
+const CONDITION_ONLY_TOKENS = new Set(["green", "red"]);
+const COMPARISON_TOKENS = new Set(["<", ">"]);
+const KNOWN_TRUE_CONDITIONS = new Set([...CONDITION_ONLY_TOKENS, ...DUAL_ROLE_TOKENS, ...SCOPE_TOKENS]);
+const RESERVED_TOKENS = new Set(["res0", "res28", "res29", "res30", "res31"]);
+const NUMERIC_CAPABLE_TOKENS = new Set(["wait", "cyk", "vec"]);
+const METRIC_CONDITION_TOKENS = new Set(["wait", "cyk"]);
+
+const TOKEN_RULES = {
+  self:  { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  all:   { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  tx:    { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  rx:    { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  sig:   { cond: true,  act: true,  neg: true, data: false, numReq: false, cmp: false },
+  green: { cond: true,  act: false, neg: true, data: false, numReq: false, cmp: false },
+  red:   { cond: true,  act: false, neg: true, data: false, numReq: false, cmp: false },
+  mora:  { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  kish:  { cond: false, act: true,  neg: true, data: false, numReq: false, cmp: false },
+  clr:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  kael:  { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  vec:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  wait:  { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  cyk:   { cond: true,  act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  rpt:   { cond: false, act: true,  neg: true, data: true,  numReq: true,  cmp: false },
+  rst:   { cond: false, act: true,  neg: true, data: true,  numReq: false, cmp: false },
+  "<":   { cond: true,  act: true,  neg: true, data: true,  numReq: true,  cmp: true  },
+  ">":   { cond: true,  act: true,  neg: true, data: true,  numReq: true,  cmp: true  },
+};
+
+function fail(msg) { throw new Error(msg); }
+
+function validateTokens(tokens) {
+  if (!tokens.length) fail("malform: empty directive");
+  if (tokens.length > 255) fail("malform: directive exceeds 255 tokens");
+  for (const tok of tokens) {
+    if (!(tok in TOKEN_TO_CODE)) fail(`malform: unknown token '${tok}'`);
+    if (RESERVED_TOKENS.has(tok)) fail(`malform: '${tok}' is reserved`);
+  }
+  if (tokens[0] === "-neg") fail("malform: leading -neg has no preceding token");
+  if (tokens[0] in DATA_SLOTS) fail(`malform: leading data slot ${tokens[0]} has no preceding token`);
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i] === "-neg" && tokens[i + 1] === "-neg") fail("malform: double negation (-neg -neg)");
+    if (COMPARISON_TOKENS.has(tokens[i]) && COMPARISON_TOKENS.has(tokens[i + 1])) {
+      fail(`malform: consecutive comparison operators '${tokens[i]}' '${tokens[i + 1]}'`);
+    }
+  }
+  const blocked = new Set(["f", "l", "&", ...Object.keys(DATA_SLOTS)]);
+  for (let i = 1; i < tokens.length; i++) {
+    if (tokens[i] in DATA_SLOTS && blocked.has(tokens[i - 1])) {
+      fail(`malform: data slot ${tokens[i]} cannot follow '${tokens[i - 1]}'`);
+    }
+  }
+}
+
+function validateConditionTokens(cond, label) {
+  if (!cond.length) fail(`malform: empty ${label}`);
+  if (cond.some(t => t === "&" || t === "l" || t === "f")) {
+    fail(`malform: branching/parallel operator not allowed inside ${label}`);
+  }
+  for (const tok of cond) {
+    if (tok in DATA_SLOTS || tok === "-neg" || COMPARISON_TOKENS.has(tok)) continue;
+    if (!KNOWN_TRUE_CONDITIONS.has(tok) && !METRIC_CONDITION_TOKENS.has(tok)) {
+      fail(`malform: token '${tok}' is not valid in ${label}`);
+    }
+  }
+}
+
+function shouldStartBody(tok, currentCond, remaining) {
+  if (METRIC_CONDITION_TOKENS.has(tok)) {
+    return !(remaining.length > 1 && COMPARISON_TOKENS.has(remaining[1]));
+  }
+  if (PURE_ACTION_VERBS.has(tok)) return true;
+  if (DUAL_ROLE_TOKENS.has(tok) || SCOPE_TOKENS.has(tok)) {
+    if (!currentCond.length) return false;
+    for (let j = 1; j < remaining.length; j++) {
+      const nxt = remaining[j];
+      if (nxt === "l") break;
+      if (nxt === "&") return true;
+      if (PURE_ACTION_VERBS.has(nxt) || DUAL_ROLE_TOKENS.has(nxt) || SCOPE_TOKENS.has(nxt)) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function splitBranches(tokens) {
+  if (tokens[0] !== "f") {
+    if (tokens.includes("l")) fail("malform: 'l' without leading 'f'");
+    return [[null, [...tokens]]];
+  }
+  const branches = [];
+  let i = 1, cond = [], body = [], inCond = true, seenElse = false;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok === "l") {
+      if (seenElse) fail("malform: duplicate 'l' else branch");
+      if (inCond) validateConditionTokens(cond, "condition before 'l'");
+      else if (!body.length) fail("malform: empty body before 'l'");
+      branches.push([cond, body]);
+      body = [];
+      if (i + 1 < tokens.length && tokens[i + 1] === "f") {
+        cond = []; inCond = true; i += 2; continue;
+      }
+      seenElse = true; cond = null; inCond = false; i += 1; continue;
+    }
+    if (inCond && shouldStartBody(tok, cond, tokens.slice(i))) {
+      if (!cond.length) fail(`malform: missing condition before '${tok}'`);
+      validateConditionTokens(cond, "branch condition");
+      inCond = false;
+    }
+    if (inCond) cond.push(tok); else body.push(tok);
+    i += 1;
+  }
+  if (inCond) fail(`malform: conditional branch missing action body after [${cond.join(" ")}]`);
+  if (!body.length) fail("malform: empty action body in conditional branch");
+  branches.push([cond, body]);
+  return branches;
+}
+
+function extractTrailingGuard(body) {
+  const fPos = [];
+  body.forEach((t, idx) => { if (t === "f") fPos.push(idx); });
+  if (!fPos.length) return [body, null];
+  if (fPos.length > 1) fail("malform: multiple trailing guard 'f' tokens in single branch body");
+  const idx = fPos[0];
+  if (idx === 0) fail("malform: trailing 'f' has no preceding action");
+  const act = body.slice(0, idx);
+  const g = body.slice(idx + 1);
+  validateConditionTokens(g, "trailing guard condition");
+  return [act, g];
+}
+
+function splitParallel(actionBody) {
+  const clauses = [[]];
+  for (const tok of actionBody) {
+    if (tok === "&") {
+      if (!clauses[clauses.length - 1].length) fail("malform: empty clause before '&'");
+      clauses.push([]);
+    } else {
+      clauses[clauses.length - 1].push(tok);
+    }
+  }
+  if (!clauses[clauses.length - 1].length) fail("malform: trailing '&' with empty clause");
+  return clauses;
+}
+
+function parseClauseItems(clause) {
+  const items = [];
+  for (const tok of clause) {
+    if (tok === "-neg") {
+      if (!items.length) fail("malform: leading -neg has no preceding token");
+      if (items[items.length - 1].neg) fail(`malform: duplicate -neg on '${items[items.length - 1].token}'`);
+      items[items.length - 1].neg = true;
+    } else if (tok in DATA_SLOTS) {
+      if (!items.length) fail(`malform: data slot ${tok} has no preceding token`);
+      if (items[items.length - 1].data !== null) fail(`malform: duplicate data slot on '${items[items.length - 1].token}'`);
+      items[items.length - 1].data = DATA_SLOTS[tok];
+    } else {
+      items.push({ token: tok, neg: false, data: null });
+    }
+  }
+  return items;
+}
+
+function validateCompiledClauses(branches) {
+  for (const b of branches) {
+    for (const [label, items] of [["branch condition", b.cond], ["trailing guard", b.guard]]) {
+      if (!items) continue;
+      let i = 0;
+      while (i < items.length) {
+        const item = items[i];
+        const rule = TOKEN_RULES[item.token];
+        if (!rule || !rule.cond) fail(`malform: token '${item.token}' is not allowed in ${label}`);
+        if (item.neg && !rule.neg) fail(`malform: -neg not allowed on '${item.token}'`);
+        if (item.data !== null && !rule.data) fail(`malform: data slot not allowed on '${item.token}' in ${label}`);
+        if (rule.numReq) fail(`malform: '${item.token}' requires a preceding metric token in ${label}`);
+        if (METRIC_CONDITION_TOKENS.has(item.token)) {
+          if (i + 1 >= items.length || !COMPARISON_TOKENS.has(items[i + 1].token)) {
+            fail(`malform: metric '${item.token}' in ${label} requires '<' or '>'`);
+          }
+          if (items[i + 1].data === null) {
+            fail(`malform: comparison '${items[i + 1].token}' in ${label} requires a data slot`);
+          }
+          i += 2; continue;
+        }
+        i += 1;
+      }
+    }
+    for (const clause of b.clauses) {
+      let lastNum = null;
+      for (const item of clause) {
+        const rule = TOKEN_RULES[item.token];
+        if (!rule || !rule.act) fail(`malform: token '${item.token}' is not allowed in action clause`);
+        if (item.neg && !rule.neg) fail(`malform: -neg not allowed on '${item.token}'`);
+        if (item.data !== null && !rule.data) fail(`malform: data slot not allowed on '${item.token}'`);
+        if (rule.numReq && !lastNum) fail(`malform: '${item.token}' requires a preceding numeric target (wait, cyk, or vec)`);
+        if (rule.cmp && item.data === null) fail(`malform: comparison '${item.token}' in action clause requires a data slot`);
+        if (NUMERIC_CAPABLE_TOKENS.has(item.token)) lastNum = item.token;
+        else if (!rule.cmp) lastNum = null;
+      }
+    }
+  }
+}
+
+function compileDirective(tokens) {
+  validateTokens(tokens);
+  const compiled = splitBranches(tokens).map(([cond, body], idx) => {
+    const [actBody, guardToks] = extractTrailingGuard(body);
+    return {
+      kind: cond !== null ? (idx === 0 ? "IF" : "ELIF") : "ELSE",
+      cond: cond ? parseClauseItems(cond) : null,
+      guard: guardToks ? parseClauseItems(guardToks) : null,
+      clauses: splitParallel(actBody).map(parseClauseItems),
+    };
+  });
+  validateCompiledClauses(compiled);
+  return compiled;
+}
+
+function fmtItem(item) {
+  const mods = [];
+  if (item.neg) mods.push("NOT");
+  if (item.data !== null) mods.push(`=${item.data}`);
+  return mods.length ? `${item.token}(${mods.join(" ")})` : item.token;
+}
+
+function formatBranches(branches) {
+  return branches.map(b => {
+    const c = b.cond ? b.cond.map(fmtItem).join(" AND ") : "";
+    const a = b.clauses.map(cl => cl.map(fmtItem).join(" ")).join(" & ");
+    const g = b.guard ? ` GUARD(${b.guard.map(fmtItem).join(" AND ")})` : "";
+    if (b.kind === "IF") return `IF (${c}) -> [${a}]${g}`;
+    if (b.kind === "ELIF") return `ELIF (${c}) -> [${a}]${g}`;
+    return `ELSE -> [${a}]${g}`;
+  }).join(" ; ");
+}
+
+function packFrame(tokens) {
+  let acc = 0, bits = 0;
+  const out = [tokens.length];
+  for (const tok of tokens) {
+    acc = (acc << 5) | (TOKEN_TO_CODE[tok] & 0x1f);
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+      acc &= bits ? ((1 << bits) - 1) : 0;
+    }
+  }
+  if (bits > 0) out.push((acc << (8 - bits)) & 0xff);
+  return new Uint8Array(out);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join(" ");
+}
+
+async function computeMac(secretStr, unsignedBytes) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw", enc.encode(secretStr), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const prefix = enc.encode("proclex-env-v1:cmd:");
+  const msg = new Uint8Array(prefix.length + unsignedBytes.length);
+  msg.set(prefix, 0);
+  msg.set(unsignedBytes, prefix.length);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  return sig.slice(0, 8);
+}
+
+
+//#ENGINE
+const B = b => (b ? "True" : "False");
+const CMAX = 65535, sat = v => Math.max(0, Math.min(CMAX, v));
+const MET = { wait: "wait_val", cyk: "cyk_val", vec: "vec_val" };
+const BF = ["health","rx_active","tx_active","sig_active","scope_all","scope_self","wait_val","cyk_val","vec_val","mora_count","kael_count","last_action","halted"];
+const DEF = { health:"green", rx_active:false, tx_active:false, sig_active:false, scope_all:false, scope_self:true, wait_val:0, cyk_val:0, vec_val:0, mora_count:0, kael_count:0, last_action:null, halted:false };
+const mkState = (extra = {}) => Object.assign({}, DEF, { last_gated: false, _base: null }, extra);
+function evalPred(s, it) {
+  const t = it.token; let v;
+  if (t === "green") v = s.health === "green"; else if (t === "red") v = s.health === "red";
+  else if (t === "rx") v = s.rx_active; else if (t === "tx") v = s.tx_active; else if (t === "sig") v = s.sig_active;
+  else if (t === "all") v = s.scope_all; else if (t === "self") v = s.scope_self; else fail("exec: unsupported predicate " + t);
+  return it.neg ? !v : v;
+}
+function evalCond(s, items) {
+  if (!items || !items.length) return true;
+  for (let i = 0; i < items.length;) {
+    const it = items[i];
+    if (it.token === "wait" || it.token === "cyk") {
+      const c = items[i + 1]; if (!c || c.data === null) fail("exec: bad metric condition");
+      const l = s[MET[it.token]]; let m = c.token === "<" ? l < c.data : l > c.data;
+      if (it.neg || c.neg) m = !m; if (!m) return false; i += 2; continue;
+    }
+    if (!evalPred(s, it)) return false; i++;
+  }
+  return true;
+}
+function step(s, it, cx) {
+  const t = it.token, d = it.data !== null ? it.data : 1, set = a => { s.last_action = a; };
+  if (MET[t]) { const dl = it.neg ? -d : d; s[MET[t]] = sat(s[MET[t]] + dl); cx.m = t; cx.dl = dl; return set(`${t}(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "rpt") { if (!cx.m) fail("exec: rpt without target"); const dl = it.neg ? -cx.dl : cx.dl; s[MET[cx.m]] = sat(s[MET[cx.m]] + dl * d); return set(`rpt(${cx.m}, n=${d}, neg=${B(it.neg)})`); }
+  if (t === "<" || t === ">") { if (!cx.m || it.data === null) fail("exec: bound without target"); const k = MET[cx.m];
+    if (t === "<" && s[k] > it.data) s[k] = sat(it.data); else if (t === ">" && s[k] < it.data) s[k] = sat(it.data); return set(`${t}(=${it.data})`); }
+  if (t === "rst") { if (it.neg) { s._base = Object.fromEntries(BF.map(k => [k, s[k]])); return set("rst(-neg)"); } Object.assign(s, DEF); return set("rst"); }
+  if (t === "clr") { if (it.neg) { if (s._base) Object.assign(s, s._base); return set("clr(-neg)"); }
+    if (it.data === null) { Object.assign(s, DEF); return set("clr"); }
+    s[["wait_val","cyk_val","vec_val","mora_count","kael_count"][it.data]] = 0; return set(`clr(=${it.data})`); }
+  if (t === "mora") { s.mora_count = sat(s.mora_count + (it.neg ? -d : d)); return set(`mora(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "kael") { s.kael_count = sat(s.kael_count + (it.neg ? -d : d)); return set(`kael(neg=${B(it.neg)}, d=${d})`); }
+  if (t === "kish") { s.halted = !it.neg; (s._t = s._t || []).push("kish"); return set(`kish(neg=${B(it.neg)})`); }
+  const flag = { rx: "rx_active", tx: "tx_active", sig: "sig_active", all: "scope_all", self: "scope_self" }[t];
+  if (flag) { s[flag] = !it.neg; (s._t = s._t || []).push(t); return set(`${t}(neg=${B(it.neg)})`); }
+  fail("exec: unhandled action token " + t);
+}
+const unhalts = b => b.clauses.some(c => c.some(i => i.token === "kish" && i.neg));
+function execBranch(s, b) {
+  if (!evalCond(s, b.cond)) return [false, false];
+  if (!evalCond(s, b.guard)) return [false, true];
+  if (s.halted && unhalts(b)) { s.halted = false; s.last_action = "kish(neg=True)"; }
+  for (const cl of b.clauses) { const cx = { m: null, dl: 0 };
+    for (const it of cl) { if (s.halted && !(it.token === "kish" && it.neg)) { s.last_gated = true; continue; } step(s, it, cx); } }
+  return [true, false];
+}
+function execDirective(s, tokens) {
+  const bs = compileDirective(tokens); s.last_gated = false; const ran = []; let blocked = false;
+  for (const b of bs) {
+    if (b.kind !== "ELSE") { const [sel, gf] = execBranch(s, b); if (gf) { blocked = true; break; } if (sel) { ran.push(b.kind); break; } }
+    else if (!ran.length && !blocked) { const [sel] = execBranch(s, b); if (sel) ran.push("ELSE"); }
+  }
+  return ran;
+}
+//#ENDENGINE
+//#NET
+const NODES_META = [["A", 0x1001], ["B", 0x1002], ["C", 0x1003], ["D", 0x1004]];
+const ALL_TOK = new Set(LEXICON.filter(t => !RESERVED_TOKENS.has(t)));
+const KEYS = {
+  1: { name: "Alpha", secret: "alpha-operator-key-01", src: [0x2001], allow: ALL_TOK },
+  2: { name: "Bravo", secret: "bravo-operator-key-02", src: [0x2002], allow: new Set([...ALL_TOK].filter(t => !["kish", "rst", "clr"].includes(t))) },
+};
+const WINDOW = 64, hx = n => "0x" + n.toString(16).toUpperCase().padStart(4, "0");
+async function seal(tokens, { key, src, dst, ctr, flags }, secret) {
+  const inner = packFrame(tokens), h = new DataView(new ArrayBuffer(11));
+  h.setUint8(0, (1 << 5) | flags); h.setUint16(1, key); h.setUint16(3, src); h.setUint16(5, dst); h.setUint32(7, ctr);
+  const u = new Uint8Array(11 + inner.length); u.set(new Uint8Array(h.buffer)); u.set(inner, 11);
+  const tag = await computeMac(secret, u), p = new Uint8Array(u.length + 8); p.set(u); p.set(tag, u.length); return p;
+}
+function unpackFrame(b) {
+  if (b.length < 2) fail("malform: frame too short"); const n = b[0]; if (!n) fail("malform: zero-length directive");
+  if (b.length !== 1 + Math.ceil(n * 5 / 8)) fail("malform: frame length mismatch");
+  let acc = 0, bits = 0; const out = [];
+  for (let i = 1; i < b.length; i++) { acc = (acc << 8) | b[i]; bits += 8; while (bits >= 5 && out.length < n) { bits -= 5; out.push((acc >> bits) & 31); } acc &= (1 << bits) - 1; }
+  if (acc) fail("malform: nonzero padding bits"); return out.map(c => LEXICON[c]);
+}
+function replayOk(node, key, src, ctr) {
+  const w = node.seen[key + ":" + src] ||= { hi: null, set: new Set() };
+  if (w.hi !== null && ctr <= w.hi) { if (w.hi - ctr >= WINDOW) fail(`replay: ctr ${ctr} outside window ${WINDOW} below ${w.hi}`); if (w.set.has(ctr)) fail(`replay: duplicate ctr ${ctr}`); }
+  w.set.add(ctr); w.hi = w.hi === null ? ctr : Math.max(w.hi, ctr); for (const c of w.set) if (c <= w.hi - WINDOW) w.set.delete(c);
+}
+async function receive(node, p) {
+  try {
+    if (p.length < 21) fail("malform: envelope too short");
+    const dv = new DataView(p.buffer, p.byteOffset, p.length), vf = dv.getUint8(0), fl = vf & 31;
+    const key = dv.getUint16(1), src = dv.getUint16(3), dst = dv.getUint16(5), ctr = dv.getUint32(7);
+    if (vf >> 5 !== 1) fail("malform: unsupported wire version"); if (fl & ~7) fail("malform: unknown flag bits"); if (fl & 4) fail("malform: ACK frames are not simulated in this lab");
+    if (fl & 1) { if (dst !== 0xFFFF) fail("malform: broadcast must target 0xFFFF"); } else if (dst !== node.id) fail(`auth: destination mismatch (got ${hx(dst)})`);
+    const K = KEYS[key]; if (!K) fail("auth: unknown key_id " + key);
+    if (!K.src.includes(src)) fail(`auth: src ${hx(src)} is not authorized for key_id ${key}`);
+    const u = p.slice(0, p.length - 8), tag = p.slice(p.length - 8), exp = await computeMac(K.secret, u);
+    if (tag.some((v, i) => v !== exp[i])) fail("auth: envelope MAC mismatch (corrupted or spoofed frame)");
+    const toks = unpackFrame(u.slice(11)); compileDirective(toks);
+    const bad = toks.find(t => !K.allow.has(t)); if (bad) fail(`auth: token '${bad}' not permitted for key_id ${key}`);
+    replayOk(node, key, src, ctr);
+    const ran = execDirective(node.s, toks);
+    return { ok: true, msg: `ctr ${ctr} ${toks.join(" ")} → ${ran.join(",") || "no branch"}${node.s.last_gated ? " (halt gated)" : ""}` };
+  } catch (e) { return { ok: false, msg: e.message }; }
+}
+//#ENDNET
+//#UI
+const $ = id => document.getElementById(id);
+const nodes = NODES_META.map(([n, id]) => ({ name: n, id, s: mkState(), seen: {} }));
+let ctr = { 1: 0, 2: 0 }, last = null;
+const POS = { A: [70, 108], B: [290, 108], C: [70, 205], D: [290, 205], Alpha: [105, 26], Bravo: [255, 26], Eve: [180, 156] };
+$("map").innerHTML = [["A","B"],["A","C"],["A","D"],["B","C"],["B","D"],["C","D"]].map(([x, y]) => `<line class="mesh" x1="${POS[x][0]}" y1="${POS[x][1]}" x2="${POS[y][0]}" y2="${POS[y][1]}"/>`).join("")
+  + ["Alpha", "Bravo", "Eve"].flatMap(o => nodes.map(n => `<line id="p-${o}-${n.name}" class="pulse" x1="${POS[o][0]}" y1="${POS[o][1]}" x2="${POS[n.name][0]}" y2="${POS[n.name][1]}"/>`)).join("")
+  + nodes.map(n => `<g class="nd" id="n-${n.name}"><circle cx="${POS[n.name][0]}" cy="${POS[n.name][1]}" r="23"/><text class="nm" x="${POS[n.name][0]}" y="${POS[n.name][1] + 1}">${n.name}</text><text class="sub" id="s-${n.name}" x="${POS[n.name][0]}" y="${POS[n.name][1] + 15}"></text></g>`).join("")
+  + ["Alpha", "Bravo", "Eve"].map(o => `<g class="op ${o === "Eve" ? "eve" : ""}"><rect x="${POS[o][0] - 30}" y="${POS[o][1] - 13}" width="60" height="26" rx="7"/><text x="${POS[o][0]}" y="${POS[o][1] + 4}">${o}</text></g>`).join("");
+function mapState() { nodes.forEach(n => { const g = $("n-" + n.name); g.setAttribute("class", "nd" + (n.s.halted ? " halt" : "") + (n.s.health === "red" ? " red" : "")); $("s-" + n.name).textContent = n.s.halted ? "HALT" : n.s.health; }); }
+function pulse(label, name, cls) {
+  const o = label.startsWith("Alpha") ? "Alpha" : label.startsWith("Bravo") ? "Bravo" : "Eve", l = $(`p-${o}-${name}`); if (!l) return;
+  l.setAttribute("class", "pulse " + cls); setTimeout(() => l.setAttribute("class", "pulse"), 700);
+}
+const log = (c, t) => { const d = document.createElement("div"); d.className = c; d.textContent = t; $("log").prepend(d); };
+function render() { mapState();
+  $("nodes").innerHTML = nodes.map((n, i) => { const s = n.s;
+    const flags = ["rx", "tx", "sig"].filter(f => s[f + "_active"]).concat(s.scope_all ? ["all"] : [], s.scope_self ? [] : ["!self"]).join(" ") || "—";
+    const win = Object.entries(n.seen).map(([k, w]) => `${k.replace(":", "/")}→${w.hi}`).join(" ") || "none";
+    return `<div class="card"><h3><span>Node ${n.name} <span class="mut mono">${hx(n.id)}</span></span><span class="tag ${s.halted ? "halt" : ""}">${s.halted ? "HALTED" : "running"}</span></h3>
+    <div class="row" style="margin:2px 0"><span class="tag">${s.health}</span><span class="mono mut">flags: ${flags}</span><button data-h="${i}" style="margin-left:auto;font-size:12px">toggle health</button></div>
+    <div class="m">${[["wait", "wait_val"], ["cyk", "cyk_val"], ["vec", "vec_val"], ["mora", "mora_count"], ["kael", "kael_count"]].map(([l, k]) => `<div><b>${s[k]}</b><span>${l}</span></div>`).join("")}</div>
+    <div class="mono mut" style="font-size:12px">last: ${s.last_action || "—"}<br>replay hi: ${win}</div></div>`; }).join("");
+  document.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { const s = nodes[+b.dataset.h].s; s.health = s.health === "green" ? "red" : "green"; render(); });
+}
+const toks = () => $("dir").value.trim().split(/\s+/).filter(Boolean);
+function check() { try { $("cm").textContent = formatBranches(compileDirective(toks())); $("cm").className = "mono mut"; return true; } catch (e) { $("cm").textContent = e.message; $("cm").className = "mono bad"; return false; } }
+const targets = () => $("tgt").value === "*" ? [0, 1, 2, 3] : [+$("tgt").value];
+function show(p, why) {
+  const h = Array.from(p, b => b.toString(16).padStart(2, "0")), n = p.length;
+  $("pkt").textContent = `${why}  (${n} bytes)\nhdr  ${h.slice(0, 11).join(" ")}   ver/flags key src dst ctr\nbody ${h.slice(11, n - 8).join(" ")}   5-bit frame\ntag  ${h.slice(n - 8).join(" ")}   HMAC-SHA256/64`;
+}
+async function deliver(p, tg, label) {
+  for (const i of tg) {
+    if (Math.random() * 100 < +$("loss").value) { log("warn", `${label} → ${nodes[i].name}: lost on the air`); pulse(label, nodes[i].name, "lost"); continue; }
+    let q = p; if (Math.random() * 100 < +$("flip").value) { q = p.slice(); const b = Math.floor(Math.random() * q.length * 8); q[b >> 3] ^= 1 << (b & 7); log("warn", `${label} → ${nodes[i].name}: bit ${b} flipped in flight`); }
+    const r = await receive(nodes[i], q); log(r.ok ? "ok" : "bad", `${label} → ${nodes[i].name}: ${r.ok ? "✓ " : "✗ "}${r.msg}`); pulse(label, nodes[i].name, r.ok ? "ok" : "bad");
+  }
+  render();
+}
+async function send() {
+  if (!check()) return; const t = toks(), key = +$("op").value, bc = $("tgt").value === "*", tg = targets();
+  const p = await seal(t, { key, src: KEYS[key].src[0], dst: bc ? 0xFFFF : nodes[tg[0]].id, ctr: ++ctr[key], flags: bc ? 1 : 0 }, KEYS[key].secret);
+  last = { p, tg, t }; show(p, `${KEYS[key].name} ctr ${ctr[key]}`); await deliver(p, tg, KEYS[key].name);
+}
+function eve(kind) {
+  if (kind === "replay" || kind === "tamper") {
+    if (!last) return log("warn", "Eve has captured nothing yet — send a packet first.");
+    let q = last.p; if (kind === "tamper") { q = q.slice(); const b = Math.floor(Math.random() * q.length * 8); q[b >> 3] ^= 1 << (b & 7); }
+    show(q, kind === "replay" ? "Eve replays the captured packet" : "Eve flips one bit"); return deliver(q, last.tg, "Eve/" + kind);
+  }
+  if (!check()) return; const bc = $("tgt").value === "*", tg = targets(), key = kind === "imp" ? 2 : 9, src = 0x2001;
+  seal(toks(), { key, src, dst: bc ? 0xFFFF : nodes[tg[0]].id, ctr: 1000 + Math.floor(Math.random() * 999), flags: bc ? 1 : 0 }, kind === "imp" ? KEYS[2].secret : "eve-guessed-secret-xx").then(p => { show(p, kind === "imp" ? "Eve: Bravo's key, Alpha's src" : "Eve: key_id 9"); deliver(p, tg, "Eve/" + kind); });
+}
+function reset() { nodes.forEach(n => { n.s = mkState(); n.seen = {}; }); ctr = { 1: 0, 2: 0 }; last = null; $("log").textContent = ""; $("pkt").textContent = "send something…"; render(); log("mut", "lab reset"); }
+const tab = g => { $("lab").classList.toggle("hide", g); $("guide").classList.toggle("hide", !g); $("tLab").classList.toggle("on", !g); $("tGuide").classList.toggle("on", g); };
+$("tLab").onclick = () => tab(false); $("tGuide").onclick = () => tab(true);
+$("send").onclick = send; $("dir").oninput = check; $("reset").onclick = reset;
+$("eReplay").onclick = () => eve("replay"); $("eFlip").onclick = () => eve("tamper"); $("eImp").onclick = () => eve("imp"); $("eKey").onclick = () => eve("key");
+$("loss").oninput = () => $("lossv").textContent = $("loss").value + "%"; $("flip").oninput = () => $("flipv").textContent = $("flip").value + "%";
+// ---------- field guide
+const ROLE = { res0: "reserved", f: "if / trailing guard", l: "else (or else-if when followed by f)", "&": "parallel clause separator", "-neg": "invert the previous token", rpt: "repeat the previous numeric step n more times",
+  D0: "data slot 0", D1: "data slot 1", D2: "data slot 2", D3: "data slot 3", D4: "data slot 4", "<": "action: clamp ≤ · condition: metric below", ">": "action: clamp ≥ · condition: metric above",
+  self: "scope flag", all: "scope flag (not the same as broadcast)", tx: "flag: action or condition", rx: "flag: action or condition", sig: "flag: action or condition", vec: "numeric target (action only)", mora: "counter", kish: "halt (-neg unhalts)",
+  rst: "reset (-neg snapshots baseline)", clr: "clear all; clr Dn clears slot n; -neg restores baseline", kael: "counter", wait: "numeric target and metric condition", cyk: "numeric target and metric condition", green: "condition: health green", red: "condition: health red" };
+const tr = (d, t = "*", o = 1) => `<button class="try" data-d="${d}" data-t="${t}" data-o="${o}">load</button>`;
+const G = (t, d, tg = "0", o = 1) => `<tr><td><code>${d}</code></td><td>${t}</td><td>${tr(d, tg, o)}</td></tr>`;
+$("guide").innerHTML = `
+<h2>1 · What proclex is</h2><p>proclex is a tiny command language for mesh radio. Each word is one of 32 symbols (5 bits), so a typical command is 2–10 bytes. Think of it as <b>semaphore flags with grammar</b>: a handful of fixed signals, combined by strict rules, where anything malformed is refused rather than guessed at. The lab above is four nodes on a shared mesh and two operators holding different keys; everything you send is compiled, packed, sealed with an HMAC, and executed by the same rules the Python reference uses.</p>
+<h2>2 · Reading a directive</h2><pre>f  CONDITION  ACTIONS  [f GUARD]  l  ACTIONS
+f  c1 ACT  l  f c2 ACT  l  ACT          (if / else-if / else)
+ACT1  &amp;  ACT2                           (parallel clauses, run in order)
+TOKEN -neg   TOKEN D3                    (invert / attach data slot 0–4)</pre>
+<ul><li><b>Condition</b>: predicates joined by AND (<code>green</code>, <code>red</code>, <code>rx</code>, <code>tx</code>, <code>sig</code>, <code>all</code>, <code>self</code>) or a metric test like <code>wait &gt; D2</code>.</li>
+<li><b>Guard</b>: a trailing <code>f …</code> on a branch. If the condition passes but the guard fails, the <i>whole chain stops</i> — it does not fall through to <code>l</code>.</li>
+<li><b>Role-dependent tokens</b>: <code>tx rx sig</code> are conditions when more tokens follow, actions when they end the branch. <code>f sig tx mora</code> = if sig and tx then mora; <code>f sig tx</code> = if sig then tx.</li>
+<li><b>Data slots</b> go straight after the token they modify; only tokens that take data accept them. Default step is 1.</li></ul>
+<h2>3 · Lexicon</h2><table><tr><th>code</th><th>token</th><th>role</th></tr>${LEXICON.map((t, i) => `<tr><td>${i}</td><td><code>${t}</code></td><td>${ROLE[t] || "reserved — always rejected"}</td></tr>`).join("")}</table>
+<h2>4 · Execution semantics</h2><ul><li><b>Accumulate</b>: <code>wait cyk vec mora kael</code> add their data (default 1); <code>-neg</code> subtracts. All values clamp to 0–65535.</li>
+<li><b><code>rpt Dn</code></b> repeats the previous numeric step n more times: <code>wait D2 rpt D3</code> = 2 + 3×2 = 8. <code>rpt D0</code> does nothing; <code>rpt -neg</code> repeats the inverse. <code>&lt;</code>/<code>&gt;</code> clamp where they appear; rpt does not re-clamp.</li>
+<li><b>Halt</b>: <code>kish</code> halts at once and gates every later item, even in the same directive. Only <code>kish -neg</code> passes a halt, and on an already-halted node it is applied first, so <code>kish -neg &amp; mora</code> equals <code>mora &amp; kish -neg</code>. Halted nodes ignore <code>rst</code> and <code>clr</code> too.</li>
+<li><b>Baseline</b>: <code>rst -neg</code> snapshots, <code>clr -neg</code> restores, <code>rst</code> resets to defaults.</li></ul>
+<h2>5 · On the wire</h2><table><tr><th>bytes</th><th>field</th></tr><tr><td>1</td><td>version (3 bits) + flags (broadcast, ack-req, is-ack)</td></tr><tr><td>2 · 2 · 2</td><td>key_id · src_node_id · dst_node_id (0xFFFF = broadcast)</td></tr><tr><td>4</td><td>counter (per operator, only increases)</td></tr><tr><td>1 + ⌈5n/8⌉</td><td>token count + packed 5-bit tokens, zero-padded</td></tr><tr><td>8</td><td>HMAC-SHA256 tag, truncated, over everything above</td></tr></table>
+<p>A receiver checks, in order: shape → destination → key known → source bound to that key → MAC → frame decodes and compiles → every token permitted for that key (ACL) → replay window → execute. Nothing is executed, and no counter moves, until all of that passes. It is authenticated, <b>not encrypted</b>.</p>
+<ul><li><b>Source binding</b>: key 1 may only claim src 0x2001, key 2 only 0x2002. Holding a key does not let you impersonate another operator.</li><li><b>Token ACL</b>: Bravo cannot send <code>kish rst clr</code>. ACLs work on tokens, not meanings.</li><li><b>Replay window</b>: 64 packets per (key, source). Reordered packets are fine; duplicates and stale ones are refused.</li><li>The lab does not simulate ACK frames or counter persistence across reboots.</li></ul>
+<h2>6 · Lab recipes</h2><table><tr><th>directive</th><th>what to watch</th><th></th></tr>
+${G("plain command: node A's mora goes up by 2", "mora D2")}
+${G("guard: green node, so the IF is chosen, but the guard (red) fails and the chain stops. Toggle A red and resend: the condition fails and ELSE halts it", "f green mora D2 f red l kish")}
+${G("rpt arithmetic: wait becomes 8", "wait D2 rpt D3")}
+${G("halt node B, then send <code>mora D3</code> to B (gated), then <code>kish -neg</code> to unhalt", "kish", "1")}
+${G("clamp: wait jumps by 4 then clamps to 3", "wait D4 &lt; D3")}
+${G("Bravo tries to halt a node: refused by the token ACL", "kish", "2", 2)}
+${G("broadcast: every node counts it, and each keeps its own replay window", "mora D1", "*")}
+</table><p><b>Attacks</b>: send any packet, then press <i>replay last packet</i> (duplicate counter refused), <i>tamper 1 bit</i> (MAC mismatch), <i>impersonate</i> (source not bound to Bravo's key), or <i>unknown key</i>. Turn up <i>bit-flip</i> to watch random corruption get caught.</p>
+<h2>7 · Error glossary</h2><table><tr><td><code>malform:</code></td><td>structurally invalid: bad length, padding, flags, version, grammar</td></tr><tr><td><code>auth:</code></td><td>wrong destination, unknown or unbound key, MAC mismatch, or token not permitted</td></tr><tr><td><code>replay:</code></td><td>duplicate counter, or older than the 64-packet window</td></tr><tr><td><code>exec:</code></td><td>should be unreachable for a validated directive; reported rather than guessed</td></tr></table>
+<h2>8 · Limits</h2><p>Reference semantics, not a radio stack: no encryption, no routing, no ACK path here. Real deployments must persist replay state before executing, give each operator their own key, and rotate keys instead of rewinding counters.</p>`;
+$("guide").onclick = e => { const b = e.target.closest(".try"); if (!b) return; $("dir").value = b.dataset.d.replace("&lt;", "<"); $("tgt").value = b.dataset.t === "*" ? "*" : b.dataset.t; $("op").value = b.dataset.o; check(); tab(false); };
+render(); check();
+//#ENDUI
+</script></body></html>
